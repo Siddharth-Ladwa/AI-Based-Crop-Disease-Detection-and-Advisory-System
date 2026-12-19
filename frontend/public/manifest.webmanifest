@@ -1,0 +1,16 @@
+{
+  "name": "KrishiRaksha — AI Crop Intelligence",
+  "short_name": "KrishiRaksha",
+  "description": "Smart Farming. Healthy Crops. Better Harvests.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8F2",
+  "theme_color": "#174D35",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

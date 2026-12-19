@@ -1,0 +1,53 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Python / Flask
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+backend/temp_uploads/*
+!backend/temp_uploads/.gitkeep
+backend/storage/scans/*
+!backend/storage/scans/.gitkeep
+backend/storage/gradcam/*
+!backend/storage/gradcam/.gitkeep
+backend/storage/community/*
+!backend/storage/community/.gitkeep
+
+# Node / React / Vite
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+*.log
+
+# Flutter / Dart build & cache
+mobile_app/.dart_tool/
+mobile_app/.temp/
+mobile_app/build/
+mobile_app/.flutter-plugins-dependencies
+mobile_app/android/.gradle/
+mobile_app/android/build/
+mobile_app/android/local.properties
+mobile_app/ios/Pods/
+mobile_app/linux/flutter/ephemeral/
+mobile_app/macos/Flutter/ephemeral/
+mobile_app/windows/flutter/ephemeral/
+
+# Duplicate zip archives (source folders are already committed)
+backend.zip
+README.zip
+
+# IDE / OS
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+desktop.ini
