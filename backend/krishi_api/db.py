@@ -2,6 +2,7 @@
 """SQLAlchemy MySQL connection helper for KrishiRaksha 2.0 (XAMPP MariaDB/MySQL)."""
 
 import os
+import ssl
 import logging
 from contextlib import contextmanager
 from urllib.parse import quote_plus
@@ -27,8 +28,12 @@ _pw_enc = quote_plus(MYSQL_PASSWORD) if MYSQL_PASSWORD else ""
 _auth_part = f"{MYSQL_USER}:{_pw_enc}" if _pw_enc else MYSQL_USER
 DATABASE_URL = f"mysql+pymysql://{_auth_part}@{MYSQL_HOST}:{MYSQL_PORT}/{MYSQL_DB}?charset=utf8mb4"
 
+MYSQL_SSL = os.environ.get("MYSQL_SSL", "false").lower() in ("1", "true", "yes")
+_connect_args = {"ssl": ssl.create_default_context()} if MYSQL_SSL else {}
+
 engine = create_engine(
     DATABASE_URL,
+    connect_args=_connect_args,
     pool_pre_ping=True,
     pool_recycle=1800,
     future=True,
