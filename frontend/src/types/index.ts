@@ -62,6 +62,8 @@ export interface AlternativePrediction {
 export interface PredictionResponse {
   status: string;
   scan_id?: number;
+  prediction_source?: string;
+  ai_provider?: string;
   is_low_confidence: boolean;
   confidence_tier: 'high' | 'moderate' | 'low';
   confidence: number;

@@ -40,6 +40,8 @@ export const ScannerPage: React.FC = () => {
   const [advTab, setAdvTab] = useState<'overview' | 'symptoms' | 'causes' | 'treatment'>('overview');
   const [fbText, setFbText] = useState('');
   const [fbDone, setFbDone] = useState<string | null>(null);
+  const [actionPlan, setActionPlan] = useState<{ text: string; provider: string } | null>(null);
+  const [loadingPlan, setLoadingPlan] = useState(false);
 
   const samplesQuery = useQuery({
     queryKey: ['sample-leaves'],
@@ -59,6 +61,7 @@ export const ScannerPage: React.FC = () => {
     setErrorMsg(null);
     setQuality(null);
     setFbDone(null);
+    setActionPlan(null);
 
     const reader = new FileReader();
     reader.onload = () => setPreview(reader.result as string);
@@ -297,9 +300,14 @@ export const ScannerPage: React.FC = () => {
               <div className="agro-card p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                   <div>
-                    <StatusPill tone={result.is_healthy ? 'green' : 'amber'}>
-                      {result.is_healthy ? 'Healthy Crop' : 'Disease Detected'}
-                    </StatusPill>
+                    <div className="flex flex-wrap gap-2">
+                      <StatusPill tone={result.is_healthy ? 'green' : 'amber'}>
+                        {result.is_healthy ? 'Healthy Crop' : 'Disease Detected'}
+                      </StatusPill>
+                      {result.prediction_source === 'gemini_vision_fallback' && (
+                        <StatusPill tone="gray">Gemini Vision Fallback (Outside 38 Classes)</StatusPill>
+                      )}
+                    </div>
                     <h2 className="text-2xl font-extrabold text-forest mt-2">{result.crop} — {result.disease}</h2>
                     <p className="text-xs text-muted mt-1">
                       Advisory AI indicator • Not a substitute for certified expert inspection
@@ -350,7 +358,38 @@ export const ScannerPage: React.FC = () => {
                   <Link to="/weather" className="agro-btn-secondary py-2 px-3.5 text-xs">
                     <CloudSun className="w-4 h-4" /> Spray Window
                   </Link>
+                  <button
+                    type="button"
+                    disabled={loadingPlan}
+                    onClick={async () => {
+                      setLoadingPlan(true);
+                      try {
+                        const r = await api.post('/api/assistant/action-plan', {
+                          crop: result.crop,
+                          disease: result.disease,
+                          severity_percentage: result.severity?.infected_percentage ?? 0,
+                          district: user?.district || 'bengaluru',
+                          language: lang,
+                        });
+                        setActionPlan({ text: r.data.action_plan, provider: r.data.provider });
+                      } finally {
+                        setLoadingPlan(false);
+                      }
+                    }}
+                    className="agro-btn-secondary py-2 px-3.5 text-xs"
+                  >
+                    {loadingPlan ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquarePlus className="w-4 h-4" />}
+                    AI Weather Action Plan
+                  </button>
                 </div>
+                {actionPlan && (
+                  <div className="mt-4 p-4 rounded-xl bg-leaf-light border border-[#C6E2B3] text-xs text-forest whitespace-pre-line leading-relaxed">
+                    <div className="font-bold mb-1 uppercase tracking-wide text-[10px]">
+                      Personalized Action Plan • {actionPlan.provider}
+                    </div>
+                    {actionPlan.text}
+                  </div>
+                )}
               </div>
 
               {/* Advisory Tabs */}

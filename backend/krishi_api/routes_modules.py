@@ -8,8 +8,9 @@ from flask import Blueprint, request, jsonify
 from sqlalchemy import text
 from .db import db_conn, fetch_all, fetch_one, serialize_row, serialize_rows
 from .auth import require_auth, get_current_user, log_audit
+from . import gemini_service
 from advisory.advisory_data import ADVISORY_DB, get_advisory_for_class
-from utils.agritech import calculate_spray_dosage
+from utils.agritech import calculate_spray_dosage, get_weather_outbreak_risk
 
 modules_bp = Blueprint("modules_bp", __name__, url_prefix="/api")
 
@@ -330,9 +331,26 @@ def assistant_chat():
 
     provider = "advisory_kb"
     reply, matched_class = _kb_assistant_reply(message, lang, crop_context)
+    active_user = get_current_user()
+    active_role = "farmer"
+    if active_user:
+        uroles = set(active_user.get("roles", []))
+        if "admin" in uroles:
+            active_role = "admin"
+        elif "expert" in uroles:
+            active_role = "expert"
+
+    # Primary AI provider: Gemini Free Tier (env: GEMINI_API_KEY)
+    if gemini_service.is_configured():
+        gem_reply, gem_provider = gemini_service.generate_chat_reply(
+            message, lang=lang, crop_context=crop_context, role=active_role
+        )
+        if gem_reply:
+            reply = gem_reply
+            provider = gem_provider
 
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if api_key:
+    if provider == "advisory_kb" and api_key:
         try:
             body = json.dumps({
                 "model": "gpt-4o-mini",
@@ -511,6 +529,61 @@ def vote_post(post_id):
     with db_conn() as conn:
         conn.execute(text("UPDATE community_posts SET upvotes = upvotes + 1 WHERE id = :pid"), {"pid": post_id})
     return jsonify({"status": "success"}), 200
+
+
+@modules_bp.route("/assistant/status", methods=["GET"])
+def assistant_status():
+    return jsonify({
+        "status": "success",
+        "gemini_configured": gemini_service.is_configured(),
+        "openai_configured": bool(os.environ.get("OPENAI_API_KEY", "").strip()),
+        "fallback": "advisory_kb",
+    }), 200
+
+
+@modules_bp.route("/assistant/action-plan", methods=["POST"])
+def assistant_action_plan():
+    d = request.get_json(silent=True) or {}
+    crop = str(d.get("crop", "Crop")).strip()
+    disease = str(d.get("disease", "Condition")).strip()
+    severity_pct = float(d.get("severity_percentage", 0.0))
+    district = str(d.get("district", "bengaluru")).strip()
+    lang = str(d.get("language", "en")).lower()
+
+    w = get_weather_outbreak_risk(district=district, is_healthy=("healthy" in disease.lower()), lang=lang)
+    weather_summary = f"{w['district']}: {w['temperature_c']}°C, {w['humidity_pct']}% humidity, rain prob {w['rain_prob_24h']}%, {w['risk_label']}. {w['spray_window_advice']}"
+
+    if gemini_service.is_configured():
+        plan_text, prov = gemini_service.generate_action_plan(crop, disease, severity_pct, weather_summary, lang=lang)
+        if plan_text:
+            return jsonify({"status": "success", "provider": prov, "weather": w, "action_plan": plan_text}), 200
+
+    fallback = (
+        f"1. ಹವಾಮಾನ: {w['risk_label']} ({w['spray_window_advice']})\n2. ಸೋಂಕಿತ ಭಾಗ: {severity_pct}%.\n3. ಶಿಫಾರಸು ಮಾಡಿದ ತಡೆಗಟ್ಟುವಿಕೆ ಮತ್ತು ಚಿಕಿತ್ಸಾ ಕ್ರಮಗಳನ್ನು ಅನುಸರಿಸಿ.\n4. ಗಂಭೀರವಾಗಿದ್ದರೆ ಕೃಷಿ ಕೇಂದ್ರವನ್ನು ಸಂಪರ್ಕಿಸಿ."
+        if lang == "kn"
+        else f"1. Weather: {w['risk_label']} — {w['spray_window_advice']}\n2. Estimated severity: {severity_pct}% leaf area.\n3. Follow the advisory prevention & treatment steps carefully.\n4. Re-scan in 5–7 days to monitor recovery."
+    )
+    return jsonify({"status": "success", "provider": "advisory_kb", "weather": w, "action_plan": fallback}), 200
+
+
+@modules_bp.route("/community/posts/<int:post_id>/ai-hint", methods=["POST"])
+def community_ai_hint(post_id):
+    lang = str((request.get_json(silent=True) or {}).get("language", "en")).lower()
+    with db_conn() as conn:
+        post = fetch_one(conn, "SELECT title, body, crop_tag FROM community_posts WHERE id = :pid AND deleted_at IS NULL", {"pid": post_id})
+    if not post:
+        return jsonify({"status": "error", "message": "Post not found."}), 404
+    if gemini_service.is_configured():
+        hint, prov = gemini_service.generate_community_hint(post["title"], post["body"], post.get("crop_tag") or "", lang=lang)
+        if hint:
+            return jsonify({
+                "status": "success",
+                "provider": prov,
+                "is_expert_verified": False,
+                "hint": hint,
+            }), 200
+    kb_reply, _ = _kb_assistant_reply(f"{post['title']} {post['body']}", lang, post.get("crop_tag") or "")
+    return jsonify({"status": "success", "provider": "advisory_kb", "is_expert_verified": False, "hint": kb_reply}), 200
 
 
 @modules_bp.route("/community/posts/<int:post_id>/report", methods=["POST"])

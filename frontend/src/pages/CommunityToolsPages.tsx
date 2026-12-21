@@ -96,6 +96,11 @@ export const AssistantPage: React.FC = () => {
   const [messages, setMessages] = useState<{ sender: 'user' | 'assistant'; text: string; provider?: string }[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const statusQuery = useQuery({
+    queryKey: ['assistant-status'],
+    queryFn: async () => (await api.get('/api/assistant/status')).data,
+  });
+
   const sendMsg = async (textToSend?: string) => {
     const q = (textToSend ?? input).trim();
     if (!q) return;
@@ -112,7 +117,15 @@ export const AssistantPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('nav_assistant')} subtitle="Context-aware bilingual Q&A backed by the verified 38-class advisory DB (or OpenAI when configured)." />
+      <PageHeader
+        title={t('nav_assistant')}
+        subtitle="Role-aware bilingual Q&A backed by Gemini Free Tier + verified 38-class advisory DB fallback."
+        actions={
+          <StatusPill tone={statusQuery.data?.gemini_configured ? 'green' : 'gray'}>
+            {statusQuery.data?.gemini_configured ? 'Gemini AI Active' : 'Verified KB Mode'}
+          </StatusPill>
+        }
+      />
       <div className="agro-card p-5 min-h-[380px] flex flex-col">
         <div className="flex-1 space-y-3 overflow-y-auto mb-4">
           {messages.length === 0 && (
@@ -200,6 +213,8 @@ export const CommunityPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [cropTag, setCropTag] = useState('Tomato');
+  const [aiHints, setAiHints] = useState<Record<number, { text: string; provider: string }>>({});
+  const { lang } = useLang();
 
   const postsQuery = useQuery({
     queryKey: ['community-posts'],
@@ -239,16 +254,33 @@ export const CommunityPage: React.FC = () => {
                 {p.is_expert_verified ? <StatusPill tone="green">Expert Replied</StatusPill> : <StatusPill tone="gray">Community</StatusPill>}
               </div>
               <p className="text-sm text-[#324339] mt-2">{p.body}</p>
-              {user && (
+              <div className="flex flex-wrap gap-2 mt-3">
+                {user && (
+                  <button
+                    onClick={async () => {
+                      await api.post(`/api/community/posts/${p.id}/vote`);
+                      qc.invalidateQueries({ queryKey: ['community-posts'] });
+                    }}
+                    className="agro-btn-secondary py-1 px-2.5 text-xs"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" /> Helpful ({p.upvotes})
+                  </button>
+                )}
                 <button
                   onClick={async () => {
-                    await api.post(`/api/community/posts/${p.id}/vote`);
-                    qc.invalidateQueries({ queryKey: ['community-posts'] });
+                    const r = await api.post(`/api/community/posts/${p.id}/ai-hint`, { language: lang });
+                    setAiHints((prev) => ({ ...prev, [p.id]: { text: r.data.hint, provider: r.data.provider } }));
                   }}
-                  className="agro-btn-secondary py-1 px-2.5 text-xs mt-3"
+                  className="agro-btn-secondary py-1 px-2.5 text-xs"
                 >
-                  <ThumbsUp className="w-3.5 h-3.5" /> Helpful ({p.upvotes})
+                  AI Hint (Not Expert)
                 </button>
+              </div>
+              {aiHints[p.id] && (
+                <div className="mt-3 p-3 rounded-xl bg-agrobg border border-[#DCE5DD] text-xs whitespace-pre-line">
+                  <div className="font-bold text-forest mb-1">AI Preliminary Suggestion (Not a verified human expert) • {aiHints[p.id].provider}</div>
+                  {aiHints[p.id].text}
+                </div>
               )}
             </div>
           ))}

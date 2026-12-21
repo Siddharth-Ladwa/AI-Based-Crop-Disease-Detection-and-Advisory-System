@@ -35,6 +35,7 @@ from krishi_api import register_v2_blueprints
 from krishi_api.db import check_db_health, db_conn
 from krishi_api.routes_scans import persist_scan_to_db
 from krishi_api.auth import get_current_user
+from krishi_api import gemini_service
 from sqlalchemy import text
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -291,6 +292,72 @@ def predict():
         raw_top_conf = float(np.max(raw_probs))
 
         if norm_entropy > Config.OOD_MAX_ENTROPY or raw_top_conf < Config.OOD_MIN_RAW_CONFIDENCE:
+            # Optional Gemini Vision fallback for REAL crop leaves outside the 38 PlantVillage classes
+            if gemini_service.is_configured():
+                try:
+                    with open(temp_path, "rb") as _gf:
+                        gem_bytes = _gf.read()
+                    mime = file.mimetype or "image/jpeg"
+                    gem_res, gem_provider = gemini_service.analyze_unknown_leaf_image(gem_bytes, mime_type=mime, lang=lang)
+                    if isinstance(gem_res, dict):
+                        if gem_res.get("is_plant_leaf") is False:
+                            return jsonify({
+                                "status": "rejected",
+                                "reason_code": "NOT_A_LEAF",
+                                "message": gem_res.get("reason") or (
+                                    "ಈ ಚಿತ್ರದಲ್ಲಿ ಬೆಳೆ ಎಲೆ ಕಂಡುಬಂದಿಲ್ಲ." if lang == "kn" else "No crop leaf detected in this image."
+                                ),
+                                "quality": quality_report,
+                            }), 422
+                        gem_conf = float(min(85.0, max(35.0, float(gem_res.get("confidence_percentage", 60)))))
+                        is_h = bool(gem_res.get("is_healthy", False))
+                        severity = estimate_leaf_severity(img_bgr, is_healthy=is_h, lang=lang)
+                        fallback_adv = {
+                            "crop": str(gem_res.get("crop", "Unknown Crop")),
+                            "disease": str(gem_res.get("disease", "Preliminary Analysis")),
+                            "is_healthy": is_h,
+                            "overview": str(gem_res.get("overview", "")),
+                            "symptoms": str(gem_res.get("symptoms", "")),
+                            "causes": str(gem_res.get("causes", "")),
+                            "spread": str(gem_res.get("spread", "")),
+                            "prevention": str(gem_res.get("prevention", "")),
+                            "treatment": str(gem_res.get("treatment", "")),
+                            "precautions": str(gem_res.get("precautions", "")),
+                        }
+                        notice = (
+                            "ಈ ಬೆಳೆ/ರೋಗವು 38 ಮುಖ್ಯ ವರ್ಗಗಳಲ್ಲಿ ಇಲ್ಲದ ಕಾರಣ Gemini AI ದೃಷ್ಟಿ ವಿಶ್ಲೇಷಣೆಯ ಪ್ರಾಥಮಿಕ ಫಲಿತಾಂಶ ನೀಡಲಾಗಿದೆ. ನಿಖರತೆಗಾಗಿ ಕೃಷಿ ಅಧಿಕಾರಿಯನ್ನು ಸಂಪರ್ಕಿಸಿ."
+                            if lang == "kn"
+                            else "This leaf was outside the core 38 PlantVillage classes, so Gemini AI Vision provided a preliminary analysis. Verify with a local agricultural expert."
+                        )
+                        return jsonify({
+                            "status": "success",
+                            "prediction_source": "gemini_vision_fallback",
+                            "ai_provider": gem_provider,
+                            "is_low_confidence": True,
+                            "confidence_tier": "moderate" if gem_conf >= 65 else "low",
+                            "confidence_threshold": Config.CONFIDENCE_THRESHOLD,
+                            "confidence": round(gem_conf / 100.0, 4),
+                            "confidence_percentage": round(gem_conf, 2),
+                            "raw_class": f"gemini_fallback___{fallback_adv['crop']}",
+                            "crop": fallback_adv["crop"],
+                            "disease": fallback_adv["disease"],
+                            "is_healthy": is_h,
+                            "language": lang,
+                            "advisory": fallback_adv,
+                            "warning": notice,
+                            "top_predictions": [{
+                                "class_name": "gemini_fallback",
+                                "crop": fallback_adv["crop"],
+                                "disease": fallback_adv["disease"],
+                                "confidence_percentage": round(gem_conf, 2),
+                            }],
+                            "quality": quality_report,
+                            "severity": severity,
+                            "gradcam_image": None,
+                        }), 200
+                except Exception as gem_exc:
+                    logging.warning("Gemini Vision fallback failed: %s", gem_exc)
+
             ood_msg = (
                 "ಚಿತ್ರವು ಸ್ಪಷ್ಟವಾದ ಬೆಳೆ ಎಲೆಯಂತೆ ಕಾಣುತ್ತಿಲ್ಲ ಅಥವಾ ಅಪರಿಚಿತವಾಗಿದೆ. ದಯವಿಟ್ಟು ಎಲೆಯ ಹತ್ತಿರದ, ಸ್ಪಷ್ಟವಾದ ಫೋಟೋವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ."
                 if lang == "kn"
