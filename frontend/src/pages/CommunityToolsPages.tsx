@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Send, Mic, CheckCircle2, Trash2, ThumbsUp, Bell, TrendingUp, Users } from 'lucide-react';
+import { CalendarDays, Send, Mic, CheckCircle2, Trash2, ThumbsUp, Bell, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -173,35 +173,6 @@ export const AssistantPage: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
-  );
-};
-
-export const MarketPage: React.FC = () => {
-  const { t } = useLang();
-  const q = useQuery({
-    queryKey: ['market-prices'],
-    queryFn: async () => (await api.get('/api/market/prices')).data,
-  });
-
-  return (
-    <div className="space-y-6">
-      <PageHeader title={t('nav_market')} subtitle="Honest agricultural market price reporting — zero fabricated live data." />
-      <div className="agro-card p-5 bg-amber-50/70 border-amber-200 text-sm text-amber-900">
-        {q.data?.data_notice || 'Checking market data feed...'}
-      </div>
-      {q.data?.prices?.length ? (
-        <div className="agro-card p-5 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs uppercase text-muted border-b"><th>Crop</th><th>Market</th><th>Min</th><th>Modal</th><th>Max</th></tr></thead>
-            <tbody>{q.data.prices.map((p: { id: number; crop_name: string; market_name: string; min_price_inr: number; modal_price_inr: number; max_price_inr: number }) => (
-              <tr key={p.id}><td className="py-2">{p.crop_name}</td><td>{p.market_name}</td><td>₹{p.min_price_inr}</td><td>₹{p.modal_price_inr}</td><td>₹{p.max_price_inr}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
-      ) : (
-        <EmptyState icon={TrendingUp} title="No live mandi prices loaded" subtitle="Add AGMARKNET_API_KEY in .env to connect a verified live government market feed." />
-      )}
     </div>
   );
 };

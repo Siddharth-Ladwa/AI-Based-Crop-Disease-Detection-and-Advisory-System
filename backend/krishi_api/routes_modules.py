@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Advisories, calculations, weather history, calendar, notifications, assistant, market, community."""
+"""Advisories, calculations, weather history, calendar, notifications, assistant, and community."""
 
 import os
 import json
@@ -407,48 +407,6 @@ def assistant_chat():
             if lang == "kn"
             else ["How to prevent Tomato Early Blight?", "Symptoms of Potato Late Blight?", "How to manage Grape Powdery Mildew / Black Rot?"]
         ),
-    }), 200
-
-
-# ---------- MARKET INTELLIGENCE (TRUTHFUL SOURCE REPORTING) ----------
-@modules_bp.route("/market/prices", methods=["GET"])
-def market_prices():
-    crop = request.args.get("crop", "").strip().lower()
-    district = request.args.get("district", "").strip().lower()
-    live_configured = bool(os.environ.get("AGMARKNET_API_KEY", "").strip())
-
-    with db_conn() as conn:
-        where = []
-        params = {}
-        if crop:
-            where.append("LOWER(mp.crop_name) LIKE :crop")
-            params["crop"] = f"%{crop}%"
-        if district:
-            where.append("LOWER(mp.district) LIKE :dist")
-            params["dist"] = f"%{district}%"
-        cond = f"WHERE {' AND '.join(where)}" if where else ""
-        rows = fetch_all(
-            conn,
-            f"""
-            SELECT mp.*, ms.name AS source_name, ms.is_live
-            FROM market_prices mp
-            JOIN market_data_sources ms ON ms.id = mp.source_id
-            {cond}
-            ORDER BY mp.recorded_date DESC, mp.crop_name ASC
-            LIMIT 100
-            """,
-            params,
-        )
-
-    return jsonify({
-        "status": "success",
-        "is_live_configured": live_configured,
-        "data_notice": (
-            "Live AGMARKNET feed enabled."
-            if live_configured
-            else "Live AGMARKNET API key is not configured in .env. No fabricated live prices are displayed—configure AGMARKNET_API_KEY to enable real-time mandi rates."
-        ),
-        "prices": serialize_rows(rows),
     }), 200
 
 

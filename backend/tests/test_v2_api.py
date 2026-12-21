@@ -67,7 +67,7 @@ def run():
             assert pred.get("gradcam_image", "").startswith("data:image/jpeg;base64,")
             print("OK /predict persisted scan_id:", pred["scan_id"], "crop:", pred["crop"], "sev:", pred["severity"]["infected_percentage"])
 
-            # 6. Scans list, Dashboard analytics, Recovery, Calculations, Activities, Assistant, Market, Community
+            # 6. Scans list, Dashboard analytics, Recovery, Calculations, Activities, Assistant, Community
             assert client.get("/api/scans", headers=hdr).status_code == 200
             dash = client.get("/api/analytics/dashboard", headers=hdr).get_json()
             assert dash["metrics"]["total_farms"] == 1 and dash["metrics"]["total_scans"] == 1
@@ -77,7 +77,6 @@ def run():
             assert client.post("/api/calculations", headers=hdr, json={"is_healthy": False, "severity_level": "moderate", "area_value": 1.5, "area_unit": "acre", "tank_liters": 15, "language": "en"}).status_code == 201
             assert client.post("/api/activities", headers=hdr, json={"title": "Inspect Plot", "scheduled_date": "2026-12-22", "farm_id": farm_id, "plot_id": plot_id}).status_code == 201
             assert client.post("/api/assistant/chat", headers=hdr, json={"message": "Tomato early blight prevention", "language": "en"}).status_code == 200
-            assert client.get("/api/market/prices").status_code == 200
             assert client.post("/api/community/posts", headers=hdr, json={"title": "Leaf spots", "body": "Checking preventive care", "crop_tag": "Tomato"}).status_code == 201
             assert client.post("/api/reports/generate", json={"crop": "Strawberry", "disease": "Leaf Scorch", "confidence_percentage": 99.1, "severity_percentage": 21.4, "severity_label": "Moderate", "advisory": pred["advisory"]}).status_code == 200
 

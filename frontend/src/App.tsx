@@ -13,7 +13,6 @@ import { WeatherPage, CalculatorPage } from './pages/WeatherCalculatorPages';
 import {
   CalendarPage,
   AssistantPage,
-  MarketPage,
   CommunityPage,
   NotificationsPage,
   SettingsPage,
@@ -41,7 +40,6 @@ export const App: React.FC = () => {
           <Route path="/calculator" element={<CalculatorPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/history" element={<HistoryPage />} />
-          <Route path="/market" element={<MarketPage />} />
           <Route path="/community" element={<CommunityPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
